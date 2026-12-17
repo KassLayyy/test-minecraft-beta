@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Воксельный мир — Bedrock Edition</title>
+    <!-- Надежная загрузка Three.js с CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/three@0.128.0/build/three.min.js'"></script>
+    <style>
+        :root {
+            --bg-hud: rgba(20, 24, 30, 0.55);
+            --bg-btn: rgba(18, 22, 28, 0.42);
+            --bg-btn-active: rgba(255, 255, 255, 0.35);
+            --border-light: rgba(255, 255, 255, 0.45);
+            --bedrock-green: #3C8527;
+            --bedrock-green-light: #52A535;
+            --bedrock-green-dark: #2A641C;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #78A7FF;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            touch-action: none;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* ===== ПРИЦЕЛ (Split Touch / Crosshair) ===== */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 22px;
+            height: 22px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 15;
+            display: none;
+        }
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.92);
+            mix-blend-mode: difference;
+        }
+        #crosshair::before {
+            top: 10px;
+            left: 2px;
+            width: 18px;
+            height: 2px;
+        }
+        #crosshair::after {
+            top: 2px;
+            left: 10px;
+            width: 2px;
+            height: 18px;
+        }
+
+        /* ===== ИНДИКАТОР ЛОМАНИЯ БЛОКА (кольцо Bedrock) ===== */
+        #break-ring {
+            position: fixed;
+            width: 58px;
+            height: 58px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 18;
+            display: none;
+        }
+        #break-ring svg {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+            filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+        }
+        #break-ring circle.bg {
+            fill: rgba(255, 255, 255, 0.14);
+            stroke: rgba(255, 255, 255, 0.35);
+            stroke-width: 4;
+        }
+        #break-ring circle.progress {
+            fill: none;
+            stroke: #ffffff;
+            stroke-width: 5;
+            stroke-linecap: butt;
+            stroke-dasharray: 150.8;
+            stroke-dashoffset: 150.8;
+        }
+
+        /* ===== КООРДИНАТЫ (как в Bedrock) ===== */
+        #coords-badge {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            left: max(10px, env(safe-area-inset-left));
+            background: rgba(0, 0, 0, 0.45);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.8);
+            pointer-events: none;
+            z-index: 20;
+            display: none;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ===== ВЕРХНЯЯ ПАНЕЛЬ КНОПОК (Bedrock Pocket UI) ===== */
+        #top-bar {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            right: max(10px, env(safe-area-inset-right));
+            display: none;
+            gap: 6px;
+            z-index: 30;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            max-width: 65vw;
+        }
+        .hud-btn {
+            background: rgba(25, 28, 32, 0.58);
+            color: #ffffff;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            text-shadow: 1px 1px 0 #000;
+            backdrop-filter: blur(4px);
+            touch-action: manipulation;
+        }
+        .hud-btn:active, .hud-btn.active {
+            background: rgba(255, 255, 255, 0.32);
+            border-color: #ffffff;
+        }
+        .hud-btn.icon-only {
+            padding: 6px 9px;
+            font-size: 14px;
+        }
+
+        /* ===== СЕНСОРНОЕ УПРАВЛЕНИЕ: D-PAD (как в Bedrock) ===== */
+        #dpad {
+            position: fixed;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            left: max(18px, env(safe-area-inset-left));
+            width: 156px;
+            height: 156px;
+            display: none;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 4px;
+            z-index: 25;
+            touch-action: none;
+        }
+        .dpad-btn {
+            background: var(--bg-btn);
+            border: 2px solid rgba(255, 255, 255, 0.42);
+            border-radius: 6px;
+            color: rgba(255, 255, 255, 0.92);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+            touch-action: none;
+            transition: background 0.06s;
+        }
+        .dpad-btn.pressed {
+            background: var(--bg-btn-active);
+            border-color: #ffffff;
+        }
+        .dpad-btn.center-sneak {
+            font-size: 13px;
+            border-radius: 50%;
+            width: 86%;
+            height: 86%;
+            place-self: center;
+        }
+        .dpad-btn.center-sneak.active {
+            background: rgba(250, 204, 21, 0.45);
+            border-color: #fde047;
+        }
+        .dpad-spacer {
+            pointer-events: none;
+        }
+
+        /* ===== ПРАВАЯ КНОПКА ПРЫЖКА (Bedrock Mobile) ===== */
+        #action-pad {
+            position: fixed;
+            bottom: max(28px, env(safe-area-inset-bottom));
+            right: max(20px, env(safe-area-inset-right));
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            z-index: 25;
+            touch-action: none;
+        }
+        .action-btn {
+            width: 60px;
+            height: 60px;
+            background: var(--bg-btn);
+            border: 2px solid rgba(255, 255, 255, 0.48);
+            border-radius: 10px;
+            color: rgba(255, 255, 255, 0.95);
+            font-size: 24px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+            touch-action: none;
+        }
+        .action-btn.pressed {
+            background: var(--bg-btn-active);
+            border-color: #ffffff;
+        }
+        .action-btn.small {
+            width: 48px;
+            height: 44px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+
+        /* ===== ХОТБАР (Bedrock Pocket UI) ===== */
+        #hotbar-wrapper {
+            position: fixed;
+            bottom: max(12px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            z-index: 26;
+            max-width: calc(100vw - 360px);
+        }
+        @media (max-width: 760px) {
+            #hotbar-wrapper {
+                max-width: calc(100vw - 12px);
+                bottom: max(6px, env(safe-area-inset-bottom));
+            }
+            #dpad {
+                width: 138px;
+                height: 138px;
+                bottom: max(76px, calc(env(safe-area-inset-bottom) + 70px));
+                left: max(12px, env(safe-area-inset-left));
+            }
+            #action-pad {
+                bottom: max(84px, calc(env(safe-area-inset-bottom) + 78px));
+                right: max(12px, env(safe-area-inset-right));
+            }
+        }
+        #block-toast {
+            color: #ffffff;
+            background: rgba(0, 0, 0, 0.48);
+            padding: 2px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            text-shadow: 1px 1px 0 #000;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.25s;
+        }
+        #block-toast.show {
+            opacity: 1;
+        }
+        #hotbar {
+            display: flex;
+            align-items: center;
+            background: rgba(34, 34, 34, 0.78);
+            border: 2px solid rgba(15, 15, 15, 0.9);
+            box-shadow: inset 0 0 0 2px rgba(130, 130, 130, 0.55), 0 4px 12px rgba(0, 0, 0, 0.45);
+            padding: 3px;
+            gap: 2px;
+            border-radius: 4px;
+        }
+        .hotbar-slot {
+            width: 44px;
+            height: 44px;
+            background: rgba(139, 139, 139, 0.45);
+            border: 2px solid rgba(55, 55, 55, 0.75);
+            border-top-color: rgba(35, 35, 35, 0.85);
+            border-left-color: rgba(35, 35, 35, 0.85);
+            border-bottom-color: rgba(210, 210, 210, 0.55);
+            border-right-color: rgba(210, 210, 210, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        @media (max-width: 480px) {
+            .hotbar-slot {
+                width: 38px;
+                height: 38px;
+            }
+        }
+        .hotbar-slot.active {
+            border: 3px solid #f8fafc;
+            background: rgba(255, 255, 255, 0.22);
+            transform: scale(1.06);
+            z-index: 2;
+            box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7);
+        }
+        .hotbar-slot img {
+            width: 30px;
+            height: 30px;
+            image-rendering: pixelated;
+            pointer-events: none;
+        }
+        @media (max-width: 480px) {
+            .hotbar-slot img {
+                width: 26px;
+                height: 26px;
+            }
+        }
+        .slot-num {
+            position: absolute;
+            top: 1px;
+            left: 3px;
+            font-size: 9px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.85);
+            text-shadow: 1px 1px 0 #000;
+            pointer-events: none;
+        }
+        #inventory-btn {
+            width: 40px;
+            height: 44px;
+            background: rgba(70, 70, 70, 0.85);
+            border: 2px solid rgba(255, 255, 255, 0.45);
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            margin-left: 2px;
+            border-radius: 3px;
+            touch-action: manipulation;
+        }
+        @media (max-width: 480px) {
+            #inventory-btn {
+                width: 34px;
+                height: 38px;
+                font-size: 13px;
+            }
+        }
+
+        /* ===== МОДАЛКА ИНВЕНТАРЯ (Bedrock Style) ===== */
+        #inventory-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 80;
+            padding: 16px;
+        }
+        .inv-panel {
+            background: #c6c6c6;
+            border: 4px solid #373737;
+            box-shadow: inset 3px 3px 0 #ffffff, inset -3px -3px 0 #555555, 0 18px 45px rgba(0, 0, 0, 0.6);
+            border-radius: 6px;
+            padding: 16px;
+            width: min(440px, 95vw);
+            color: #2b2b2b;
+        }
+        .inv-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .inv-header h2 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 800;
+        }
+        .inv-close {
+            background: #991b1b;
+            color: #fff;
+            border: 2px solid #450a0a;
+            border-radius: 4px;
+            padding: 4px 10px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .inv-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+            gap: 8px;
+        }
+        .inv-item {
+            background: #8b8b8b;
+            border: 2px solid #373737;
+            border-right-color: #efefef;
+            border-bottom-color: #efefef;
+            padding: 8px 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            border-radius: 3px;
+        }
+        .inv-item:hover, .inv-item:active {
+            background: #a5a5a5;
+        }
+        .inv-item img {
+            width: 34px;
+            height: 34px;
+            image-rendering: pixelated;
+        }
+        .inv-item span {
+            font-size: 11px;
+            font-weight: 700;
+            color: #ffffff;
+            text-shadow: 1px 1px 0 #000;
+            text-align: center;
+        }
+
+        /* ===== СТАРТОВЫЙ ЭКРАН (Bedrock Edition) ===== */
+        #overlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(16, 26, 48, 0.48) 0%, rgba(12, 18, 30, 0.72) 100%);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            color: #ffffff;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+        }
+        .title-box {
+            background: rgba(30, 34, 40, 0.88);
+            border: 3px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65);
+            border-radius: 12px;
+            padding: 26px 30px;
+            max-width: 500px;
+            width: 100%;
+            cursor: default;
+        }
+        .mc-logo {
+            font-size: clamp(26px, 6vw, 40px);
+            font-weight: 900;
+            letter-spacing: 2px;
+            color: #f8fafc;
+            text-shadow: 0 4px 0 #3f3f46, 0 6px 14px rgba(0, 0, 0, 0.7);
+            margin: 0;
+            line-height: 1.05;
+        }
+        .mc-edition {
+            display: inline-block;
+            margin: 6px 0 18px 0;
+            padding: 2px 10px;
+            background: #facc15;
+            color: #1f2937;
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .tips-list {
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            line-height: 1.55;
+            text-align: left;
+            color: #e2e8f0;
+        }
+        .tips-list strong {
+            color: #86efac;
+        }
+        #play-btn {
+            width: 100%;
+            max-width: 280px;
+            background: var(--bedrock-green);
+            color: #ffffff;
+            border: 3px solid #1e3f16;
+            box-shadow: inset 0 4px 0 var(--bedrock-green-light), inset 0 -4px 0 var(--bedrock-green-dark), 0 6px 16px rgba(0, 0, 0, 0.45);
+            padding: 14px 24px;
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+        }
+        #play-btn:active {
+            transform: translateY(2px);
+            background: var(--bedrock-green-dark);
+        }
+
+        /* ===== БЛОК ОШИБОК ===== */
+        #error-box {
+            position: fixed;
+            top: 56px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(153, 27, 27, 0.94);
+            color: #fee2e2;
+            border: 2px solid #f87171;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            z-index: 9999;
+            display: none;
+            max-width: 90vw;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Прицел -->
+    <div id="crosshair"></div>
+
+    <!-- Кольцо ломания блока (Bedrock) -->
+    <div id="break-ring">
+        <svg viewBox="0 0 60 60">
+            <circle class="bg" cx="30" cy="30" r="24"></circle>
+            <circle class="progress" cx="30" cy="30" r="24"></circle>
+        </svg>
+    </div>
+
+    <!-- Координаты (Bedrock) -->
+    <div id="coords-badge">Позиция: <span id="coords">0, 0, 0</span></div>
+
+    <!-- Верхние кнопки -->
+    <div id="top-bar">
+        <button class="hud-btn" id="mode-btn" type="button" title="Переключить режим прицела">🎯 Прицел</button>
+        <button class="hud-btn" id="trackpad-btn" type="button" title="Свободная камера на тачпаде (M)">🖱 Камера</button>
+        <button class="hud-btn icon-only" id="sound-btn" type="button" title="Звук">🔊</button>
+        <button class="hud-btn icon-only" id="menu-btn" type="button" title="Пауза / Меню">⏸</button>
+    </div>
+
+    <!-- Сенсорный D-Pad (Bedrock Mobile) -->
+    <div id="dpad">
+        <div class="dpad-spacer"></div>
+        <div class="dpad-btn" data-dir="forward">▲</div>
+        <div class="dpad-spacer"></div>
+        <div class="dpad-btn" data-dir="left">◀</div>
+        <div class="dpad-btn center-sneak" id="sneak-btn">◇</div>
+        <div class="dpad-btn" data-dir="right">▶</div>
+        <div class="dpad-spacer"></div>
+        <div class="dpad-btn" data-dir="backward">▼</div>
+        <div class="dpad-spacer"></div>
+    </div>
+
+    <!-- Справа: прыжок и быстрое действие -->
+    <div id="action-pad">
+        <div class="action-btn small" id="place-btn" title="Поставить блок">БЛОК</div>
+        <div class="action-btn" id="jump-btn" title="Прыжок">⬆</div>
+    </div>
+
+    <!-- Хотбар (Bedrock) -->
+    <div id="hotbar-wrapper">
+        <div id="block-toast">Блок травы</div>
+        <div id="hotbar">
+            <!-- Слоты заполняются JS -->
+            <button id="inventory-btn" type="button" title="Инвентарь блоков">•••</button>
+        </div>
+    </div>
+
+    <!-- Модалка инвентаря -->
+    <div id="inventory-modal">
+        <div class="inv-panel">
+            <div class="inv-header">
+                <h2>Выбор блока</h2>
+                <button class="inv-close" id="inv-close-btn" type="button">✕</button>
+            </div>
+            <div class="inv-grid" id="inv-grid"></div>
+        </div>
+    </div>
+
+    <!-- Стартовый экран -->
+    <div id="overlay">
+        <div class="title-box">
+            <h1 class="mc-logo">ВОКСЕЛЬНЫЙ МИР</h1>
+            <div class="mc-edition">BEDROCK EDITION</div>
+            <div class="tips-list">
+                <div><strong>Пальцами (Сенсор):</strong> крестовина слева — ходьба, правая кнопка — прыжок, водите пальцем по экрану — поворот камеры.</div>
+                <div><strong>Блоки:</strong> короткий тап (или <strong>ПКМ / F</strong>) — поставить, удержание (или <strong>ЛКМ</strong>) — сломать.</div>
+                <div><strong>Клавиатура / Тачпад:</strong> <strong>WASD</strong> / <strong>ЦФЫВ</strong>, <strong>Пробел</strong>, <strong>Shift</strong>, <strong>1–7</strong>, <strong>M</strong> — камера.</div>
+            </div>
+            <button id="play-btn" type="button">Играть</button>
+        </div>
+    </div>
+
+    <!-- Вывод ошибок -->
+    <div id="error-box"></div>
+
+    <script>
+        // ===== ОБРАБОТКА ОШИБОК =====
+        function showError(msg) {
+            const box = document.getElementById('error-box');
+            if (!box) return;
+            box.style.display = 'block';
+            box.textContent = 'Ошибка: ' + msg;
+        }
+        window.onerror = function (msg, src, line) {
+            showError(`${msg} (строка ${line})`);
+            return false;
+        };
+
+        // ===== ПРОСТОЙ ЗВУКОВОЙ ДВИЖОК (Web Audio API) =====
+        let audioCtx = null;
+        let soundEnabled = true;
+
+        function ensureAudio() {
+            if (!soundEnabled) return null;
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+        }
+
+        function playSound(kind) {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (kind === 'place') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(190 + Math.random() * 40, now);
+                osc.frequency.exponentialRampToValueAtTime(95, now + 0.08);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            } else if (kind === 'break') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(150 + Math.random() * 50, now);
+                osc.frequency.exponentialRampToValueAtTime(55, now + 0.13);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            } else if (kind === 'step') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(100 + Math.random() * 25, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.05);
+                gain.gain.setValueAtTime(0.04, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+                osc.start(now);
+                osc.stop(now + 0.055);
+            }
+        }
+
+        // ===== КОНСТАНТЫ МИРА =====
+        const WORLD_SIZE = 32;
+        const WATER_LEVEL = 4;
+        const GRAVITY = 26.0;
+        const JUMP_FORCE = 9.4;
+        const WALK_SPEED = 5.6;
+        const SNEAK_SPEED = 2.8;
+        const TURN_SPEED = 2.1;
+        const PLAYER_HEIGHT = 1.75;
+        const PLAYER_RADIUS = 0.32;
+        const REACH_DISTANCE = 6.5;
+        const BREAK_DURATION = 0.45; // сек удержания для ломания
+
+        // Каталог всех блоков
+        const ALL_BLOCKS = [
+            { id: 'grass',  name: 'Блок травы',    color: '#5ba83f' },
+            { id: 'dirt',   name: 'Земля',         color: '#8a5a32' },
+            { id: 'stone',  name: 'Камень',        color: '#828282' },
+            { id: 'cobble', name: 'Булыжник',      color: '#6f6f6f' },
+            { id: 'planks', name: 'Дубовые доски', color: '#ba9254' },
+            { id: 'wood',   name: 'Дубовое бревно',color: '#6c4926' },
+            { id: 'leaf',   name: 'Листва дуба',   color: '#3a8c3a' },
+            { id: 'sand',   name: 'Песок',         color: '#dfd39a' },
+            { id: 'brick',  name: 'Кирпич',        color: '#9c4c3e' },
+            { id: 'glass',  name: 'Стекло',        color: '#b5e3f5' },
+            { id: 'ore',    name: 'Угольная руда', color: '#555555' }
+        ];
+
+        // 7 активных слотов хотбара
+        const hotbarSlots = ['grass', 'dirt', 'cobble', 'planks', 'wood', 'sand', 'glass'];
+        let selectedSlot = 0;
+
+        // Переменные Three.js
+        let scene, camera, renderer, raycaster, highlightBox;
+        let cloudsGroup = null;
+        const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+        const particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+
+        const voxelMap = new Map();
+        const blockMeshes = [];
+        const waterMeshes = [];
+        const particles = [];
+        const materials = {};
+        const blockIcons = {};
+
+        // Состояние игрока
+        const player = {
+            position: new THREE.Vector3(WORLD_SIZE / 2, 12, WORLD_SIZE / 2),
+            velocity: new THREE.Vector3(0, 0, 0),
+            yaw: 0.4,
+            pitch: -0.18,
+            onGround: false,
+            sneaking: false
+        };
+
+        // Режимы и ввод
+        let isPlaying = false;
+        let isInventoryOpen = false;
+        let splitTouchMode = false; // false = Прицел (Crosshair), true = Касание (Split Touch)
+        let trackpadLook = false;
+        let keys = {};
+        let touchMove = { forward: false, backward: false, left: false, right: false, jump: false };
+
+        let lastTime = performance.now();
+        let stepTimer = 0;
+        let toastTimer = null;
+
+        // Состояние тач/мыши для камеры и ломания
+        let lookPointerId = null;
+        let lookStartX = 0;
+        let lookStartY = 0;
+        let lookLastX = 0;
+        let lookLastY = 0;
+        let lookDragDist = 0;
+        let lookStartTime = 0;
+        let isBreaking = false;
+        let breakProgress = 0;
+        let breakTarget = null;
+        let breakScreenX = 0;
+        let breakScreenY = 0;
+        let isRightHold = false;
+
+        // ===== ГЕНЕРАТОР ПИКСЕЛЬНЫХ 16×16 ТЕКСТУР =====
+        function makeCanvasTex(drawFn) {
+            const c = document.createElement('canvas');
+            c.width = 16;
+            c.height = 16;
+            const ctx = c.getContext('2d');
+            drawFn(ctx);
+            const tex = new THREE.CanvasTexture(c);
+            tex.magFilter = THREE.NearestFilter;
+            tex.minFilter = THREE.NearestFilter;
+            return { tex, canvas: c };
+        }
+
+        function noisePixels(ctx, baseHex, range, extra) {
+            const col = new THREE.Color(baseHex);
+            const r0 = Math.floor(col.r * 255);
+            const g0 = Math.floor(col.g * 255);
+            const b0 = Math.floor(col.b * 255);
+            for (let y = 0; y < 16; y++) {
+                for (let x = 0; x < 16; x++) {
+                    let d = (Math.random() - 0.5) * range;
+                    if (extra) d = extra(x, y, d);
+                    const r = Math.max(0, Math.min(255, Math.floor(r0 + d)));
+                    const g = Math.max(0, Math.min(255, Math.floor(g0 + d)));
+                    const b = Math.max(0, Math.min(255, Math.floor(b0 + d)));
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                    ctx.fillRect(x, y, 1, 1);
+                }
+            }
+        }
+
+        function initMaterialsAndIcons() {
+            const grassTop = makeCanvasTex(ctx => noisePixels(ctx, '#63b547', 40));
+            const dirt = makeCanvasTex(ctx => noisePixels(ctx, '#8b5a2e', 44));
+            const grassSide = makeCanvasTex(ctx => {
+                ctx.drawImage(dirt.canvas, 0, 0);
+                for (let x = 0; x < 16; x++) {
+                    const depth = 3 + Math.floor(Math.random() * 3);
+                    for (let y = 0; y < depth; y++) {
+                        ctx.fillStyle = Math.random() > 0.4 ? '#63b547' : '#4a9136';
+                        ctx.fillRect(x, y, 1, 1);
+                    }
+                }
+            });
+
+            const stone = makeCanvasTex(ctx => noisePixels(ctx, '#868686', 38, (x, y, d) => ((x * 3 + y * 5) % 9 === 0 ? d - 20 : d)));
+            const cobble = makeCanvasTex(ctx => {
+                noisePixels(ctx, '#757575', 45);
+                ctx.fillStyle = 'rgba(40,40,40,0.55)';
+                ctx.fillRect(0, 5, 16, 1);
+                ctx.fillRect(0, 11, 16, 1);
+                ctx.fillRect(6, 0, 1, 5);
+                ctx.fillRect(12, 5, 1, 6);
+                ctx.fillRect(4, 11, 1, 5);
+            });
+            const planks = makeCanvasTex(ctx => {
+                noisePixels(ctx, '#bd9454', 28, (x, y, d) => {
+                    if (y % 4 === 0) return -42;
+                    if ((y < 4 && x === 12) || (y >= 4 && y < 8 && x === 4) || (y >= 8 && y < 12 && x === 10) || (y >= 12 && x === 2)) return -38;
+                    return d * 0.55;
+                });
+            });
+            const woodSide = makeCanvasTex(ctx => noisePixels(ctx, '#6a4725', 30, (x, y, d) => (x % 4 === 0 ? d - 26 : d)));
+            const woodTop = makeCanvasTex(ctx => {
+                noisePixels(ctx, '#ab824e', 22);
+                ctx.strokeStyle = '#6a4725';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(1.5, 1.5, 13, 13);
+                ctx.strokeRect(4.5, 4.5, 7, 7);
+            });
+            const leaf = makeCanvasTex(ctx => {
+                ctx.clearRect(0, 0, 16, 16);
+                for (let y = 0; y < 16; y++) {
+                    for (let x = 0; x < 16; x++) {
+                        if (Math.random() > 0.16) {
+                            ctx.fillStyle = Math.random() > 0.45 ? '#3e9438' : '#2d7529';
+                            ctx.fillRect(x, y, 1, 1);
+                        }
+                    }
+                }
+            });
+            const sand = makeCanvasTex(ctx => noisePixels(ctx, '#e2d79c', 28));
+            const brick = makeCanvasTex(ctx => {
+                ctx.fillStyle = '#c5bfb5';
+                ctx.fillRect(0, 0, 16, 16);
+                for (let row = 0; row < 4; row++) {
+                    const y = row * 4;
+                    const offset = (row % 2) * 4;
+                    for (let x = -4; x < 16; x += 8) {
+                        ctx.fillStyle = Math.random() > 0.5 ? '#9e4738' : '#8e3d2f';
+                        ctx.fillRect(x + offset + 1, y + 1, 6, 3);
+                    }
+                }
+            });
+            const glass = makeCanvasTex(ctx => {
+                ctx.fillStyle = 'rgba(180, 232, 250, 0.25)';
+                ctx.fillRect(0, 0, 16, 16);
+                ctx.strokeStyle = '#e0f7ff';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(0.5, 0.5, 15, 15);
+                ctx.fillStyle = 'rgba(255,255,255,0.65)';
+                ctx.fillRect(3, 3, 2, 1);
+                ctx.fillRect(2, 4, 2, 1);
+                ctx.fillRect(10, 10, 2, 1);
+                ctx.fillRect(11, 11, 2, 1);
+            });
+            const ore = makeCanvasTex(ctx => {
+                ctx.drawImage(stone.canvas, 0, 0);
+                ctx.fillStyle = '#1f2328';
+                [[3,4],[4,4],[4,5],[10,3],[11,3],[10,4],[6,10],[7,10],[7,11],[12,11],[13,12]].forEach(([x,y]) => {
+                    ctx.fillRect(x, y, 2, 2);
+                });
+            });
+            const water = makeCanvasTex(ctx => {
+                noisePixels(ctx, '#3a7bf7', 26);
+            });
+
+            materials.grass = [
+                new THREE.MeshLambertMaterial({ map: grassSide.tex }),
+                new THREE.MeshLambertMaterial({ map: grassSide.tex }),
+                new THREE.MeshLambertMaterial({ map: grassTop.tex }),
+                new THREE.MeshLambertMaterial({ map: dirt.tex }),
+                new THREE.MeshLambertMaterial({ map: grassSide.tex }),
+                new THREE.MeshLambertMaterial({ map: grassSide.tex })
+            ];
+            materials.dirt   = new THREE.MeshLambertMaterial({ map: dirt.tex });
+            materials.stone  = new THREE.MeshLambertMaterial({ map: stone.tex });
+            materials.cobble = new THREE.MeshLambertMaterial({ map: cobble.tex });
+            materials.planks = new THREE.MeshLambertMaterial({ map: planks.tex });
+            materials.wood   = [
+                new THREE.MeshLambertMaterial({ map: woodSide.tex }),
+                new THREE.MeshLambertMaterial({ map: woodSide.tex }),
+                new THREE.MeshLambertMaterial({ map: woodTop.tex }),
+                new THREE.MeshLambertMaterial({ map: woodTop.tex }),
+                new THREE.MeshLambertMaterial({ map: woodSide.tex }),
+                new THREE.MeshLambertMaterial({ map: woodSide.tex })
+            ];
+            materials.leaf   = new THREE.MeshLambertMaterial({ map: leaf.tex, alphaTest: 0.3, transparent: true });
+            materials.sand   = new THREE.MeshLambertMaterial({ map: sand.tex });
+            materials.brick  = new THREE.MeshLambertMaterial({ map: brick.tex });
+            materials.glass  = new THREE.MeshLambertMaterial({ map: glass.tex, transparent: true, opacity: 0.85 });
+            materials.ore    = new THREE.MeshLambertMaterial({ map: ore.tex });
+            materials.water  = new THREE.MeshLambertMaterial({ map: water.tex, transparent: true, opacity: 0.62 });
+
+            // Генерируем 2D иконки для хотбара и инвентаря
+            const iconMap = {
+                grass: grassSide.canvas,
+                dirt: dirt.canvas,
+                stone: stone.canvas,
+                cobble: cobble.canvas,
+                planks: planks.canvas,
+                wood: woodSide.canvas,
+                leaf: leaf.canvas,
+                sand: sand.canvas,
+                brick: brick.canvas,
+                glass: glass.canvas,
+                ore: ore.canvas
+            };
+            Object.keys(iconMap).forEach(k => {
+                blockIcons[k] = iconMap[k].toDataURL();
+            });
+        }
+
+        // ===== УПРАВЛЕНИЕ ВОКСЕЛЯМИ =====
+        function getKey(x, y, z) { return `${x},${y},${z}`; }
+        function hasBlock(x, y, z) { return voxelMap.has(getKey(x, y, z)); }
+
+        function setBlock(x, y, z, type) {
+            const key = getKey(x, y, z);
+            if (voxelMap.has(key)) return;
+            const mesh = new THREE.Mesh(blockGeo, materials[type]);
+            mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+            mesh.userData = { x, y, z, type };
+            scene.add(mesh);
+            voxelMap.set(key, { mesh, type });
+            blockMeshes.push(mesh);
+        }
+
+        function removeBlock(x, y, z) {
+            const key = getKey(x, y, z);
+            const entry = voxelMap.get(key);
+            if (!entry) return;
+            spawnBreakParticles(x + 0.5, y + 0.5, z + 0.5, entry.type);
+            scene.remove(entry.mesh);
+            const idx = blockMeshes.indexOf(entry.mesh);
+            if (idx > -1) blockMeshes.splice(idx, 1);
+            voxelMap.delete(key);
+        }
+
+        function spawnBreakParticles(cx, cy, cz, type) {
+            const info = ALL_BLOCKS.find(b => b.id === type);
+            const mat = new THREE.MeshBasicMaterial({ color: info ? info.color : '#aaaaaa' });
+            for (let i = 0; i < 10; i++) {
+                const p = new THREE.Mesh(particleGeo, mat);
+                p.position.set(
+                    cx + (Math.random() - 0.5) * 0.6,
+                    cy + (Math.random() - 0.5) * 0.6,
+                    cz + (Math.random() - 0.5) * 0.6
+                );
+                p.userData = {
+                    vx: (Math.random() - 0.5) * 4.5,
+                    vy: 1.5 + Math.random() * 3.5,
+                    vz: (Math.random() - 0.5) * 4.5,
+                    life: 0.45 + Math.random() * 0.25
+                };
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        // ===== ГЕНЕРАЦИЯ МИРА 32×32 =====
+        function getHeight(x, z) {
+            const h1 = Math.sin(x * 0.19) * Math.cos(z * 0.19) * 2.5;
+            const h2 = Math.sin(x * 0.08 + z * 0.12) * 1.9;
+            return Math.floor(5.2 + h1 + h2);
+        }
+
+        function buildTree(x, baseY, z) {
+            const h = 3 + Math.floor(Math.random() * 2);
+            for (let y = 0; y < h; y++) setBlock(x, baseY + y, z, 'wood');
+            const topY = baseY + h;
+            for (let dx = -2; dx <= 2; dx++) {
+                for (let dz = -2; dz <= 2; dz++) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        const dist = Math.abs(dx) + Math.abs(dz);
+                        if (dy === 1 && dist > 1) continue;
+                        if (dy <= 0 && dist > 3) continue;
+                        if (!hasBlock(x + dx, topY + dy, z + dz)) {
+                            setBlock(x + dx, topY + dy, z + dz, 'leaf');
+                        }
+                    }
+                }
+            }
+        }
+
+        function generateWorld() {
+            for (let x = 0; x < WORLD_SIZE; x++) {
+                for (let z = 0; z < WORLD_SIZE; z++) {
+                    const h = Math.max(1, getHeight(x, z));
+                    for (let y = 0; y <= h; y++) {
+                        if (y === h) {
+                            setBlock(x, y, z, h <= WATER_LEVEL ? 'sand' : 'grass');
+                        } else if (y >= h - 2) {
+                            setBlock(x, y, z, h <= WATER_LEVEL ? 'sand' : 'dirt');
+                        } else {
+                            setBlock(x, y, z, Math.random() < 0.08 ? 'ore' : 'stone');
+                        }
+                    }
+                    // Вода в низинах
+                    if (h < WATER_LEVEL) {
+                        for (let y = h + 1; y <= WATER_LEVEL; y++) {
+                            const wm = new THREE.Mesh(blockGeo, materials.water);
+                            wm.position.set(x + 0.5, y + 0.42, z + 0.5);
+                            wm.scale.set(1, 0.85, 1);
+                            scene.add(wm);
+                            waterMeshes.push(wm);
+                        }
+                    }
+                    // Дубы
+                    const distSpawn = Math.hypot(x - WORLD_SIZE / 2, z - WORLD_SIZE / 2);
+                    if (
+                        h > WATER_LEVEL &&
+                        x > 2 && x < WORLD_SIZE - 3 &&
+                        z > 2 && z < WORLD_SIZE - 3 &&
+                        distSpawn > 4.5 &&
+                        Math.random() < 0.032
+                    ) {
+                        buildTree(x, h + 1, z);
+                    }
+                }
+            }
+            const sx = Math.floor(WORLD_SIZE / 2);
+            const sz = Math.floor(WORLD_SIZE / 2);
+            const sy = Math.max(getHeight(sx, sz), WATER_LEVEL) + 2;
+            player.position.set(sx + 0.5, sy, sz + 0.5);
+        }
+
+        // ===== НЕБО, СОЛНЦЕ И ОБЛАКА (Bedrock) =====
+        function buildSky() {
+            // Квадратное солнце Bedrock
+            const sun = new THREE.Mesh(
+                new THREE.BoxGeometry(7, 7, 1),
+                new THREE.MeshBasicMaterial({ color: '#FFF6B8' })
+            );
+            sun.position.set(36, 48, -32);
+            sun.lookAt(WORLD_SIZE / 2, 0, WORLD_SIZE / 2);
+            scene.add(sun);
+
+            // Плоские квадратные облака
+            cloudsGroup = new THREE.Group();
+            const cloudMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.85 });
+            for (let i = 0; i < 12; i++) {
+                const w = 5 + Math.floor(Math.random() * 6);
+                const d = 3 + Math.floor(Math.random() * 5);
+                const cloud = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), cloudMat);
+                cloud.position.set(
+                    Math.random() * 80 - 24,
+                    24 + Math.random() * 3,
+                    Math.random() * 80 - 24
+                );
+                cloudsGroup.add(cloud);
+            }
+            scene.add(cloudsGroup);
+        }
+
+        // ===== ИНИЦИАЛИЗАЦИЯ СЦЕНЫ =====
+        function initScene() {
+            const canvas = document.getElementById('game-canvas');
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#78A7FF');
+            scene.fog = new THREE.Fog('#78A7FF', 22, 62);
+
+            camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 120);
+            camera.rotation.order = 'YXZ';
+
+            const hemi = new THREE.HemisphereLight('#ffffff', '#6d8d4f', 0.82);
+            scene.add(hemi);
+
+            const sunLight = new THREE.DirectionalLight('#fff5d6', 0.78);
+            sunLight.position.set(28, 48, 22);
+            scene.add(sunLight);
+
+            highlightBox = new THREE.LineSegments(
+                new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01)),
+                new THREE.LineBasicMaterial({ color: '#000000', transparent: true, opacity: 0.75 })
+            );
+            highlightBox.visible = false;
+            scene.add(highlightBox);
+
+            raycaster = new THREE.Raycaster();
+            raycaster.far = REACH_DISTANCE;
+
+            initMaterialsAndIcons();
+            buildSky();
+            generateWorld();
+            renderHotbar();
+            renderInventory();
+        }
+
+        // ===== UI: ХОТБАР И ИНВЕНТАРЬ =====
+        function renderHotbar() {
+            const bar = document.getElementById('hotbar');
+            const invBtn = document.getElementById('inventory-btn');
+            bar.querySelectorAll('.hotbar-slot').forEach(el => el.remove());
+
+            hotbarSlots.forEach((blockId, idx) => {
+                const slot = document.createElement('div');
+                slot.className = 'hotbar-slot' + (idx === selectedSlot ? ' active' : '');
+                slot.dataset.index = idx;
+                slot.innerHTML = `<span class="slot-num">${idx + 1}</span><img src="${blockIcons[blockId]}" alt="${blockId}">`;
+                slot.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    selectSlot(idx);
+                });
+                bar.insertBefore(slot, invBtn);
+            });
+        }
+
+        function renderInventory() {
+            const grid = document.getElementById('inv-grid');
+            grid.innerHTML = '';
+            ALL_BLOCKS.forEach(b => {
+                const item = document.createElement('div');
+                item.className = 'inv-item';
+                item.innerHTML = `<img src="${blockIcons[b.id]}" alt="${b.name}"><span>${b.name}</span>`;
+                item.addEventListener('click', () => {
+                    hotbarSlots[selectedSlot] = b.id;
+                    renderHotbar();
+                    showBlockToast(b.name);
+                    toggleInventory(false);
+                });
+                grid.appendChild(item);
+            });
+        }
+
+        function showBlockToast(name) {
+            const t = document.getElementById('block-toast');
+            t.textContent = name;
+            t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
+        }
+
+        function selectSlot(idx) {
+            selectedSlot = (idx + hotbarSlots.length) % hotbarSlots.length;
+            renderHotbar();
+            const info = ALL_BLOCKS.find(b => b.id === hotbarSlots[selectedSlot]);
+            if (info) showBlockToast(info.name);
+        }
+
+        function toggleInventory(open) {
+            isInventoryOpen = open;
+            document.getElementById('inventory-modal').style.display = open ? 'flex' : 'none';
+            cancelBreak();
+        }
+
+        // ===== ФИЗИКА И КОЛЛИЗИИ =====
+        function checkCollision(pos) {
+            const minX = Math.floor(pos.x - PLAYER_RADIUS);
+            const maxX = Math.floor(pos.x + PLAYER_RADIUS);
+            const minY = Math.floor(pos.y);
+            const maxY = Math.floor(pos.y + PLAYER_HEIGHT);
+            const minZ = Math.floor(pos.z - PLAYER_RADIUS);
+            const maxZ = Math.floor(pos.z + PLAYER_RADIUS);
+
+            for (let x = minX; x <= maxX; x++) {
+                for (let y = minY; y <= maxY; y++) {
+                    for (let z = minZ; z <= maxZ; z++) {
+                        if (hasBlock(x, y, z)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function updatePlayer(dt) {
+            if (isPlaying && !isInventoryOpen) {
+                // Поворот стрелками
+                if (keys['ArrowLeft'])  player.yaw += TURN_SPEED * dt;
+                if (keys['ArrowRight']) player.yaw -= TURN_SPEED * dt;
+                if (keys['ArrowUp'])    player.pitch += TURN_SPEED * 0.75 * dt;
+                if (keys['ArrowDown'])  player.pitch -= TURN_SPEED * 0.75 * dt;
+                player.pitch = Math.max(-Math.PI / 2 + 0.04, Math.min(Math.PI / 2 - 0.04, player.pitch));
+
+                const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+                const right   = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+                const move = new THREE.Vector3();
+                if (keys['KeyW'] || touchMove.forward)  move.add(forward);
+                if (keys['KeyS'] || touchMove.backward) move.sub(forward);
+                if (keys['KeyD'] || touchMove.right)    move.add(right);
+                if (keys['KeyA'] || touchMove.left)     move.sub(right);
+
+                const sneaking = keys['ShiftLeft'] || keys['ShiftRight'] || player.sneaking;
+                const speed = sneaking ? SNEAK_SPEED : WALK_SPEED;
+
+                if (move.lengthSq() > 0) {
+                    move.normalize();
+                    const nx = player.position.clone();
+                    nx.x += move.x * speed * dt;
+                    if (!checkCollision(nx)) player.position.x = nx.x;
+
+                    const nz = player.position.clone();
+                    nz.z += move.z * speed * dt;
+                    if (!checkCollision(nz)) player.position.z = nz.z;
+
+                    if (player.onGround) {
+                        stepTimer -= dt;
+                        if (stepTimer <= 0) {
+                            playSound('step');
+                            stepTimer = sneaking ? 0.55 : 0.36;
+                        }
+                    }
+                }
+
+                // Прыжок
+                if ((keys['Space'] || touchMove.jump) && player.onGround) {
+                    player.velocity.y = JUMP_FORCE;
+                    player.onGround = false;
+                }
+
+                // Гравитация
+                player.velocity.y -= GRAVITY * dt;
+                const ny = player.position.clone();
+                ny.y += player.velocity.y * dt;
+                if (checkCollision(ny)) {
+                    if (player.velocity.y < 0) player.onGround = true;
+                    player.velocity.y = 0;
+                } else {
+                    player.position.y = ny.y;
+                    player.onGround = false;
+                }
+
+                // Возврат при падении
+                if (player.position.y < -15) {
+                    const sx = Math.floor(WORLD_SIZE / 2);
+                    const sz = Math.floor(WORLD_SIZE / 2);
+                    player.position.set(sx + 0.5, getHeight(sx, sz) + 4, sz + 0.5);
+                    player.velocity.set(0, 0, 0);
+                }
+            }
+
+            const eyeHeight = (keys['ShiftLeft'] || keys['ShiftRight'] || player.sneaking) ? 1.32 : 1.56;
+            camera.position.set(player.position.x, player.position.y + eyeHeight, player.position.z);
+            camera.rotation.y = player.yaw;
+            camera.rotation.x = player.pitch;
+        }
+
+        // ===== ВЗАИМОДЕЙСТВИЕ С БЛОКАМИ =====
+        function getTargetFromScreen(clientX, clientY) {
+            if (!splitTouchMode || clientX === undefined) {
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            } else {
+                const ndcX = (clientX / window.innerWidth) * 2 - 1;
+                const ndcY = -(clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+            }
+            const hits = raycaster.intersectObjects(blockMeshes, false);
+            return hits.length > 0 ? hits[0] : null;
+        }
+
+        function placeBlockAt(hit) {
+            if (!hit) return;
+            const { x, y, z } = hit.object.userData;
+            const n = hit.face.normal;
+            const nx = x + Math.round(n.x);
+            const ny = y + Math.round(n.y);
+            const nz = z + Math.round(n.z);
+
+            const pMinX = Math.floor(player.position.x - PLAYER_RADIUS);
+            const pMaxX = Math.floor(player.position.x + PLAYER_RADIUS);
+            const pMinY = Math.floor(player.position.y);
+            const pMaxY = Math.floor(player.position.y + PLAYER_HEIGHT);
+            const pMinZ = Math.floor(player.position.z - PLAYER_RADIUS);
+            const pMaxZ = Math.floor(player.position.z + PLAYER_RADIUS);
+
+            const overlaps = (
+                nx >= pMinX && nx <= pMaxX &&
+                ny >= pMinY && ny <= pMaxY &&
+                nz >= pMinZ && nz <= pMaxZ
+            );
+            if (!overlaps && !hasBlock(nx, ny, nz)) {
+                setBlock(nx, ny, nz, hotbarSlots[selectedSlot]);
+                playSound('place');
+            }
+        }
+
+        function updateBreakRing(dt) {
+            const ring = document.getElementById('break-ring');
+            const circle = ring.querySelector('circle.progress');
+
+            if (!isBreaking || !isPlaying || isInventoryOpen) {
+                ring.style.display = 'none';
+                return;
+            }
+
+            const hit = getTargetFromScreen(splitTouchMode ? breakScreenX : undefined, splitTouchMode ? breakScreenY : undefined);
+            if (!hit) {
+                cancelBreak();
+                return;
+            }
+
+            breakProgress += dt;
+            ring.style.display = 'block';
+            ring.style.left = (splitTouchMode ? breakScreenX : window.innerWidth / 2) + 'px';
+            ring.style.top  = (splitTouchMode ? breakScreenY : window.innerHeight / 2) + 'px';
+
+            const ratio = Math.min(1, breakProgress / BREAK_DURATION);
+            circle.style.strokeDashoffset = 150.8 * (1 - ratio);
+
+            if (breakProgress >= BREAK_DURATION) {
+                const { x, y, z } = hit.object.userData;
+                removeBlock(x, y, z);
+                playSound('break');
+                breakProgress = 0;
+            }
+        }
+
+        function cancelBreak() {
+            isBreaking = false;
+            breakProgress = 0;
+            document.getElementById('break-ring').style.display = 'none';
+        }
+
+        // ===== АНИМАЦИЯ =====
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            updatePlayer(dt);
+            updateBreakRing(dt);
+
+            // Подсветка блока под прицелом
+            if (isPlaying && !splitTouchMode && !isInventoryOpen) {
+                const hit = getTargetFromScreen();
+                if (hit) {
+                    highlightBox.visible = true;
+                    highlightBox.position.copy(hit.object.position);
+                } else {
+                    highlightBox.visible = false;
+                }
+            } else {
+                highlightBox.visible = false;
+            }
+
+            // Облака медленно плывут
+            if (cloudsGroup) {
+                cloudsGroup.position.x += dt * 0.45;
+                if (cloudsGroup.position.x > 40) cloudsGroup.position.x = -40;
+            }
+
+            // Частицы сломанных блоков
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.userData.vy -= 14 * dt;
+                p.position.x += p.userData.vx * dt;
+                p.position.y += p.userData.vy * dt;
+                p.position.z += p.userData.vz * dt;
+                p.userData.life -= dt;
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                }
+            }
+
+            // Координаты
+            if (isPlaying) {
+                document.getElementById('coords').textContent =
+                    `${Math.floor(player.position.x)}, ${Math.floor(player.position.y)}, ${Math.floor(player.position.z)}`;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ===== СТАРТ / ПАУЗА =====
+        function startGame() {
+            ensureAudio();
+            isPlaying = true;
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('coords-badge').style.display = 'block';
+            document.getElementById('top-bar').style.display = 'flex';
+            document.getElementById('dpad').style.display = 'grid';
+            document.getElementById('action-pad').style.display = 'flex';
+            document.getElementById('hotbar-wrapper').style.display = 'flex';
+            updateModeUI();
+            if (window.focus) window.focus();
+        }
+
+        function pauseGame() {
+            isPlaying = false;
+            cancelBreak();
+            document.getElementById('overlay').style.display = 'flex';
+            document.getElementById('crosshair').style.display = 'none';
+            document.getElementById('coords-badge').style.display = 'none';
+            document.getElementById('top-bar').style.display = 'none';
+            document.getElementById('dpad').style.display = 'none';
+            document.getElementById('action-pad').style.display = 'none';
+            document.getElementById('hotbar-wrapper').style.display = 'none';
+        }
+
+        function updateModeUI() {
+            const btn = document.getElementById('mode-btn');
+            btn.textContent = splitTouchMode ? '👆 Касание' : '🎯 Прицел';
+            btn.classList.toggle('active', splitTouchMode);
+            document.getElementById('crosshair').style.display = (isPlaying && !splitTouchMode) ? 'block' : 'none';
+        }
+
+        // ===== СОБЫТИЯ УПРАВЛЕНИЯ =====
+        function setupEvents() {
+            const canvas = document.getElementById('game-canvas');
+
+            // Старт
+            document.getElementById('play-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                startGame();
+            });
+            document.getElementById('overlay').addEventListener('click', startGame);
+            document.getElementById('menu-btn').addEventListener('click', pauseGame);
+
+            // Режим прицела / касания
+            document.getElementById('mode-btn').addEventListener('click', () => {
+                splitTouchMode = !splitTouchMode;
+                updateModeUI();
+            });
+
+            // Режим свободной камеры для тачпада
+            const tpBtn = document.getElementById('trackpad-btn');
+            tpBtn.addEventListener('click', () => {
+                trackpadLook = !trackpadLook;
+                tpBtn.classList.toggle('active', trackpadLook);
+            });
+
+            // Звук
+            const soundBtn = document.getElementById('sound-btn');
+            soundBtn.addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+            });
+
+            // Инвентарь
+            document.getElementById('inventory-btn').addEventListener('click', () => toggleInventory(true));
+            document.getElementById('inv-close-btn').addEventListener('click', () => toggleInventory(false));
+            document.getElementById('inventory-modal').addEventListener('click', (e) => {
+                if (e.target.id === 'inventory-modal') toggleInventory(false);
+            });
+
+            // ===== МУЛЬТИТАЧ D-PAD =====
+            document.querySelectorAll('.dpad-btn[data-dir]').forEach(btn => {
+                const dir = btn.dataset.dir;
+                const setDir = (val) => {
+                    touchMove[dir] = val;
+                    btn.classList.toggle('pressed', val);
+                };
+                btn.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    btn.setPointerCapture(e.pointerId);
+                    setDir(true);
+                });
+                btn.addEventListener('pointerup', (e) => { e.stopPropagation(); setDir(false); });
+                btn.addEventListener('pointercancel', () => setDir(false));
+                btn.addEventListener('lostpointercapture', () => setDir(false));
+            });
+
+            // Приседание (Sneak)
+            const sneakBtn = document.getElementById('sneak-btn');
+            sneakBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                player.sneaking = !player.sneaking;
+                sneakBtn.classList.toggle('active', player.sneaking);
+            });
+
+            // Кнопка прыжка
+            const jumpBtn = document.getElementById('jump-btn');
+            jumpBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                jumpBtn.setPointerCapture(e.pointerId);
+                touchMove.jump = true;
+                jumpBtn.classList.add('pressed');
+            });
+            const stopJump = () => {
+                touchMove.jump = false;
+                jumpBtn.classList.remove('pressed');
+            };
+            jumpBtn.addEventListener('pointerup', stopJump);
+            jumpBtn.addEventListener('pointercancel', stopJump);
+            jumpBtn.addEventListener('lostpointercapture', stopJump);
+
+            // Кнопка поставить блок
+            const placeBtn = document.getElementById('place-btn');
+            placeBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                placeBtn.classList.add('pressed');
+                placeBlockAt(getTargetFromScreen());
+            });
+            placeBtn.addEventListener('pointerup', () => placeBtn.classList.remove('pressed'));
+            placeBtn.addEventListener('pointercancel', () => placeBtn.classList.remove('pressed'));
+
+            // ===== КАМЕРА ПАЛЬЦЕМ / МЫШЬЮ + ТАП / УДЕРЖАНИЕ =====
+            let lastMouseX = null, lastMouseY = null;
+
+            canvas.addEventListener('pointerdown', (e) => {
+                if (!isPlaying || isInventoryOpen) return;
+                ensureAudio();
+
+                // Правая кнопка мыши -> сразу поставить блок
+                if (e.button === 2) {
+                    isRightHold = true;
+                    placeBlockAt(getTargetFromScreen(splitTouchMode ? e.clientX : undefined, splitTouchMode ? e.clientY : undefined));
+                    return;
+                }
+
+                if (lookPointerId !== null) return;
+                lookPointerId = e.pointerId;
+                lookStartX = lookLastX = e.clientX;
+                lookStartY = lookLastY = e.clientY;
+                lookDragDist = 0;
+                lookStartTime = performance.now();
+
+                breakScreenX = e.clientX;
+                breakScreenY = e.clientY;
+                isBreaking = true;
+                breakProgress = 0;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!isPlaying || isInventoryOpen) return;
+
+                // Свободный режим тачпада (без нажатия)
+                if (trackpadLook && e.pointerType === 'mouse' && lookPointerId === null) {
+                    if (lastMouseX !== null) {
+                        const dx = e.clientX - lastMouseX;
+                        const dy = e.clientY - lastMouseY;
+                        player.yaw -= dx * 0.0042;
+                        player.pitch = Math.max(-Math.PI / 2 + 0.04, Math.min(Math.PI / 2 - 0.04, player.pitch - dy * 0.0042));
+                    }
+                    lastMouseX = e.clientX;
+                    lastMouseY = e.clientY;
+                    return;
+                }
+
+                if (e.pointerId !== lookPointerId) return;
+                const dx = e.clientX - lookLastX;
+                const dy = e.clientY - lookLastY;
+                lookLastX = e.clientX;
+                lookLastY = e.clientY;
+                lookDragDist += Math.hypot(dx, dy);
+
+                if (lookDragDist > 10) {
+                    cancelBreak(); // если палец потянули — крутим камеру
+                }
+
+                const sens = e.pointerType === 'touch' ? 0.0055 : 0.0042;
+                player.yaw -= dx * sens;
+                player.pitch = Math.max(-Math.PI / 2 + 0.04, Math.min(Math.PI / 2 - 0.04, player.pitch - dy * sens));
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (e.button === 2) { isRightHold = false; return; }
+                if (e.pointerId !== lookPointerId) return;
+
+                const elapsed = performance.now() - lookStartTime;
+                // Короткий тап (не тащили и не держали долго) -> поставить блок!
+                if (lookDragDist <= 10 && elapsed < 260) {
+                    placeBlockAt(getTargetFromScreen(splitTouchMode ? e.clientX : undefined, splitTouchMode ? e.clientY : undefined));
+                }
+
+                lookPointerId = null;
+                cancelBreak();
+            });
+
+            window.addEventListener('pointercancel', (e) => {
+                if (e.pointerId === lookPointerId) {
+                    lookPointerId = null;
+                    cancelBreak();
+                }
+            });
+
+            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            // ===== КЛАВИАТУРА (работает на любой раскладке) =====
+            document.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                if (!isPlaying) return;
+
+                if (e.code === 'Escape') {
+                    if (isInventoryOpen) toggleInventory(false);
+                    else pauseGame();
+                }
+                if (e.code === 'KeyM') {
+                    trackpadLook = !trackpadLook;
+                    tpBtn.classList.toggle('active', trackpadLook);
+                }
+                if (e.code === 'KeyF') {
+                    placeBlockAt(getTargetFromScreen());
+                }
+                if (e.code === 'KeyE') {
+                    toggleInventory(!isInventoryOpen);
+                }
+                const digitMatch = e.code.match(/^Digit([1-7])$/);
+                if (digitMatch) selectSlot(parseInt(digitMatch[1], 10) - 1);
+
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                    e.preventDefault();
+                }
+            });
+            document.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+
+            // Колесико / свайп 2 пальцами по тачпаду -> смена слота
+            document.addEventListener('wheel', (e) => {
+                if (!isPlaying || isInventoryOpen) return;
+                if (Math.abs(e.deltaY) > 10) {
+                    selectSlot(selectedSlot + (e.deltaY > 0 ? 1 : -1));
+                }
+            }, { passive: true });
+
+            // Ресайз
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        window.onload = function () {
+            try {
+                if (typeof THREE === 'undefined') {
+                    showError('Не удалось загрузить библиотеку Three.js. Проверьте подключение к интернету.');
+                    return;
+                }
+                initScene();
+                setupEvents();
+                animate();
+            } catch (err) {
+                showError(err.message || err);
+            }
+        };
+    </script>
+</body>
+</html>
