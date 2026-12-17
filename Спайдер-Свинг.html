@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Спайдер-Свинг</title>
+    <style>
+        /* Базовый сброс и настройка на весь экран без прокрутки */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0e1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Игровой интерфейс (HUD) */
+        .ui-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 16px;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .hud-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .badge {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            border-radius: 12px;
+            padding: 8px 14px;
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            min-width: 84px;
+        }
+
+        .badge-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        .badge-value {
+            font-size: 20px;
+            font-weight: 800;
+            line-height: 1.1;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .badge-combo .badge-value {
+            color: #fbbf24;
+        }
+
+        .hud-controls {
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .icon-btn {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #f8fafc;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+
+        .icon-btn:active {
+            transform: scale(0.94);
+        }
+
+        .icon-btn:hover {
+            background: rgba(30, 41, 59, 0.88);
+        }
+
+        .fps-badge {
+            font-variant-numeric: tabular-nums;
+            color: #4ade80;
+        }
+
+        /* Экран меню и экран поражения */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(9, 12, 24, 0.58);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            pointer-events: auto;
+            transition: opacity 0.25s ease;
+            padding: 20px;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .card {
+            background: linear-gradient(160deg, rgba(20, 26, 46, 0.96), rgba(11, 14, 26, 0.96));
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 24px;
+            padding: 28px 24px;
+            max-width: 400px;
+            width: 100%;
+            text-align: center;
+            color: #f8fafc;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        }
+
+        .logo-svg {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 12px;
+            display: block;
+        }
+
+        .title {
+            font-size: 32px;
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            margin-bottom: 6px;
+            background: linear-gradient(90deg, #ff4d5a, #ffffff, #38bdf8);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .subtitle {
+            font-size: 14px;
+            color: #cbd5e1;
+            line-height: 1.45;
+            margin-bottom: 20px;
+        }
+
+        .hint-pills {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 22px;
+            text-align: left;
+        }
+
+        .hint-pill {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 9px 12px;
+            font-size: 13px;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .key-tag {
+            background: rgba(239, 68, 68, 0.22);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fecaca;
+            border-radius: 6px;
+            padding: 2px 7px;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .btn-primary {
+            width: 100%;
+            border: none;
+            border-radius: 16px;
+            padding: 15px 24px;
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            color: #fff;
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+            box-shadow: 0 8px 24px rgba(239, 68, 68, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.15s ease;
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 12px 28px rgba(239, 68, 68, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+
+        .btn-primary:active {
+            transform: scale(0.97);
+        }
+
+        .gameover-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin: 18px 0 22px;
+        }
+
+        .stat-box {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            padding: 12px;
+        }
+
+        .stat-box .label {
+            font-size: 11px;
+            color: #94a3b8;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+
+        .stat-box .val {
+            font-size: 26px;
+            font-weight: 900;
+            color: #fff;
+            margin-top: 2px;
+        }
+
+        .stat-box.best .val {
+            color: #fbbf24;
+        }
+
+        .bottom-hint {
+            text-align: center;
+            color: rgba(248, 250, 252, 0.65);
+            font-size: 12px;
+            font-weight: 600;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+            transition: opacity 0.4s ease;
+        }
+
+        .bottom-hint.fade {
+            opacity: 0;
+        }
+
+        @media (max-width: 480px) {
+            .badge {
+                padding: 6px 10px;
+                min-width: 68px;
+            }
+            .badge-value {
+                font-size: 17px;
+            }
+            .title {
+                font-size: 26px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Верхний HUD -->
+    <div class="ui-layer">
+        <div class="hud-top">
+            <div class="hud-stats">
+                <div class="badge">
+                    <span class="badge-label">Очки</span>
+                    <span class="badge-value" id="scoreVal">0</span>
+                </div>
+                <div class="badge">
+                    <span class="badge-label">Рекорд</span>
+                    <span class="badge-value" id="bestVal">0</span>
+                </div>
+                <div class="badge badge-combo" id="comboBadge" style="display:none;">
+                    <span class="badge-label">Комбо</span>
+                    <span class="badge-value" id="comboVal">x1</span>
+                </div>
+            </div>
+            <div class="hud-controls">
+                <button class="icon-btn fps-badge" id="fpsBtn" title="Показать/скрыть FPS">60 FPS</button>
+                <button class="icon-btn" id="soundBtn" title="Звук">🔊</button>
+            </div>
+        </div>
+
+        <div class="bottom-hint" id="bottomHint">
+            Удерживайте Пробел / ЛКМ или экран для паутины • W / ↑ — рывок
+        </div>
+    </div>
+
+    <!-- Стартовое меню -->
+    <div class="overlay" id="startOverlay">
+        <div class="card">
+            <svg class="logo-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="32" cy="32" r="28" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
+                <path d="M32 4V60M4 32H60M12.2 12.2L51.8 51.8M51.8 12.2L12.2 51.8" stroke="#7f1d1d" stroke-width="2" opacity="0.65"/>
+                <ellipse cx="32" cy="32" rx="18" ry="18" stroke="#7f1d1d" stroke-width="2" opacity="0.5"/>
+                <path d="M18 28C21 24 26 26 28 31C23 32 19 31 18 28Z" fill="#ffffff" stroke="#111827" stroke-width="2.2"/>
+                <path d="M46 28C43 24 38 26 36 31C41 32 45 31 46 28Z" fill="#ffffff" stroke="#111827" stroke-width="2.2"/>
+            </svg>
+            <h1 class="title">Спайдер-Свинг</h1>
+            <p class="subtitle">Плавная 60 FPS физика маятника и ночной мегаполис без лишней нагрузки.</p>
+
+            <div class="hint-pills">
+                <div class="hint-pill">
+                    <span class="key-tag">Пробел / ЛКМ</span>
+                    <span>Удерживайте Пробел / ЛКМ или экран для паутины</span>
+                </div>
+                <div class="hint-pill">
+                    <span class="key-tag">W / ↑ / 2x Тап</span>
+                    <span>Рывок паутиной вверх (ускорение и спасение)</span>
+                </div>
+                <div class="hint-pill">
+                    <span class="key-tag">Цель</span>
+                    <span>Собирайте жетоны и сбивайте дронов на высокой скорости</span>
+                </div>
+            </div>
+
+            <button class="btn-primary" id="startBtn">Начать</button>
+        </div>
+    </div>
+
+    <!-- Экран окончания игры -->
+    <div class="overlay hidden" id="gameOverOverlay">
+        <div class="card">
+            <h2 class="title" style="font-size:28px;">Полёт прерван</h2>
+            <p class="subtitle" id="deathReason">Вы упали между небоскрёбами</p>
+
+            <div class="gameover-stats">
+                <div class="stat-box">
+                    <div class="label">Очки</div>
+                    <div class="val" id="finalScore">0</div>
+                </div>
+                <div class="stat-box best">
+                    <div class="label">Рекорд</div>
+                    <div class="val" id="finalBest">0</div>
+                </div>
+            </div>
+
+            <button class="btn-primary" id="restartBtn">Заново</button>
+        </div>
+    </div>
+
+<script>
+(() => {
+    'use strict';
+
+    // ==================== КОНФИГУРАЦИЯ И ОПТИМИЗАЦИЯ ====================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    // UI элементы
+    const scoreEl = document.getElementById('scoreVal');
+    const bestEl = document.getElementById('bestVal');
+    const comboBadge = document.getElementById('comboBadge');
+    const comboValEl = document.getElementById('comboVal');
+    const fpsBtn = document.getElementById('fpsBtn');
+    const soundBtn = document.getElementById('soundBtn');
+    const bottomHint = document.getElementById('bottomHint');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const finalBestEl = document.getElementById('finalBest');
+    const deathReasonEl = document.getElementById('deathReason');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // Состояние экрана (DPR ограничен 2 для высокой четкости и FPS)
+    let viewW = 0;
+    let viewH = 0;
+    let dpr = 1;
+    let skyGradient = null;
+
+    function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Кэшируем градиент неба только при ресайзе
+        skyGradient = ctx.createLinearGradient(0, 0, 0, viewH);
+        skyGradient.addColorStop(0, '#090b19');
+        skyGradient.addColorStop(0.45, '#19183b');
+        skyGradient.addColorStop(0.78, '#4c1d3d');
+        skyGradient.addColorStop(1, '#c2410c');
+    }
+    window.addEventListener('resize', resize, { passive: true });
+    resize();
+
+    // ==================== ЛЕГКИЙ WEB AUDIO СИНТЕЗАТОР ====================
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function initAudio() {
+        if (!audioCtx && soundEnabled) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+                audioCtx = new AudioContextClass();
+            }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+    }
+
+    function playSound(type) {
+        if (!soundEnabled || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'thwip') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.start(now);
+            osc.stop(now + 0.095);
+        } else if (type === 'zip') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(280, now);
+            osc.frequency.exponentialRampToValueAtTime(860, now + 0.14);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+            osc.start(now);
+            osc.stop(now + 0.16);
+        } else if (type === 'coin') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, now);
+            osc.frequency.setValueAtTime(1320, now + 0.05);
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.start(now);
+            osc.stop(now + 0.17);
+        } else if (type === 'smash') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.exponentialRampToValueAtTime(55, now + 0.18);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        } else if (type === 'fail') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, now);
+            osc.frequency.exponentialRampToValueAtTime(48, now + 0.35);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+            osc.start(now);
+            osc.stop(now + 0.38);
+        }
+    }
+
+    soundBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+        if (soundEnabled) initAudio();
+    });
+
+    // ==================== FPS ИНДИКАТОР ====================
+    let showFps = true;
+    let fpsFrames = 0;
+    let fpsTimer = 0;
+    let currentFps = 60;
+
+    fpsBtn.addEventListener('click', () => {
+        showFps = !showFps;
+        fpsBtn.textContent = showFps ? `${currentFps} FPS` : 'FPS';
+        fpsBtn.style.color = showFps ? (currentFps >= 50 ? '#4ade80' : '#fbbf24') : '#94a3b8';
+    });
+
+    // ==================== ПЕРЕМЕННЫЕ ИГРЫ И ПУЛЫ ОБЪЕКТОВ ====================
+    const STATE_MENU = 0;
+    const STATE_PLAY = 1;
+    const STATE_OVER = 2;
+    let gameState = STATE_MENU;
+
+    let bestScore = parseInt(localStorage.getItem('spider_swing_best') || '0', 10);
+    bestEl.textContent = bestScore;
+
+    let score = 0;
+    let startX = 0;
+    let combo = 1;
+    let comboTimer = 0;
+    let screenShake = 0;
+
+    // Камера
+    const cam = { x: 0, y: 0 };
+
+    // Игрок
+    const player = {
+        x: 120,
+        y: 220,
+        vx: 380,
+        vy: 0,
+        radius: 14,
+        angle: 0,
+        swinging: false,
+        anchorX: 0,
+        anchorY: 0,
+        ropeLen: 0,
+        zipCooldown: 0,
+        trail: new Array(10).fill(null).map(() => ({ x: 120, y: 220 }))
+    };
+
+    // Физические константы
+    const GRAVITY = 1280;
+    const SWING_GRAVITY = 1360;
+    const AIR_DRAG = 0.9985;
+    const BASE_MIN_SPEED = 290;
+    const MAX_SPEED = 1180;
+    const SMASH_SPEED = 620;
+
+    // Пул зданий (передний план - с точками крепления паутины)
+    const BUILDING_POOL_SIZE = 16;
+    const buildings = [];
+    let nextBuildingX = -200;
+
+    // Пул дальнего параллакса (фон)
+    const BG_POOL_SIZE = 18;
+    const bgBuildings = [];
+
+    // Пул коллекционных жетонов
+    const TOKEN_POOL_SIZE = 20;
+    const tokens = [];
+
+    // Пул дронов/препятствий
+    const DRONE_POOL_SIZE = 10;
+    const drones = [];
+
+    // Пул частиц (без аллокаций в цикле)
+    const PARTICLE_POOL_SIZE = 90;
+    const particles = [];
+
+    // Инициализация пулов
+    for (let i = 0; i < BUILDING_POOL_SIZE; i++) {
+        buildings.push({ active: false, x: 0, y: 0, w: 0, h: 0, winCols: 0, winRows: 0, color: '#111827', anchorX: 0, anchorY: 0, hasAntenna: false, antennaH: 0 });
+    }
+    for (let i = 0; i < BG_POOL_SIZE; i++) {
+        bgBuildings.push({ x: i * 140, w: 90 + (i * 37) % 70, h: 160 + (i * 53) % 240, color: i % 2 === 0 ? '#141530' : '#1b1638' });
+    }
+    for (let i = 0; i < TOKEN_POOL_SIZE; i++) {
+        tokens.push({ active: false, x: 0, y: 0, phase: 0 });
+    }
+    for (let i = 0; i < DRONE_POOL_SIZE; i++) {
+        drones.push({ active: false, x: 0, y: 0, baseY: 0, phase: 0, speed: 0, r: 16 });
+    }
+    for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+        particles.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 0, size: 3, color: '#fff' });
+    }
+
+    function spawnParticle(x, y, vx, vy, life, size, color) {
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+            const p = particles[i];
+            if (!p.active) {
+                p.active = true;
+                p.x = x; p.y = y;
+                p.vx = vx; p.vy = vy;
+                p.life = life; p.maxLife = life;
+                p.size = size; p.color = color;
+                return;
+            }
+        }
+    }
+
+    function burstParticles(x, y, count, color, speed) {
+        for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = (0.35 + Math.random() * 0.85) * speed;
+            spawnParticle(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd, 0.28 + Math.random() * 0.25, 2.5 + Math.random() * 3, color);
+        }
+    }
+
+    function spawnBuilding(b, x) {
+        const w = 130 + Math.random() * 140;
+        const gap = 85 + Math.random() * 135;
+        // Крыши располагаются на удобной высоте относительно viewH
+        const roofY = Math.max(120, Math.min(viewH * 0.62, viewH * 0.26 + Math.random() * (viewH * 0.30)));
+        b.active = true;
+        b.x = x;
+        b.y = roofY;
+        b.w = w;
+        b.h = viewH - roofY + 600;
+        b.winCols = Math.max(2, Math.floor((w - 28) / 26));
+        b.winRows = 12;
+        b.color = Math.random() > 0.5 ? '#0f172a' : '#13162b';
+        b.hasAntenna = Math.random() > 0.45;
+        b.antennaH = b.hasAntenna ? 45 + Math.random() * 55 : 0;
+        // Точка крепления паутины (угол здания или верхушка антенны)
+        b.anchorX = x + w * 0.18 + Math.random() * (w * 0.35);
+        b.anchorY = roofY - (b.hasAntenna ? b.antennaH * 0.4 : 0);
+
+        // Спавн жетонов в воздухе между зданиями
+        if (Math.random() > 0.25 && x > 350) {
+            const arcCount = 1 + Math.floor(Math.random() * 3);
+            for (let k = 0; k < arcCount; k++) {
+                spawnToken(x + w + gap * ((k + 1) / (arcCount + 1)), roofY - 70 - Math.sin((k + 1) / (arcCount + 1) * Math.PI) * 90);
+            }
+        }
+
+        // Спавн дрона
+        if (Math.random() > 0.55 && x > 700) {
+            spawnDrone(x + w + gap * 0.5, roofY - 40 - Math.random() * 140);
+        }
+
+        nextBuildingX = x + w + gap;
+    }
+
+    function spawnToken(x, y) {
+        for (let i = 0; i < TOKEN_POOL_SIZE; i++) {
+            const t = tokens[i];
+            if (!t.active) {
+                t.active = true;
+                t.x = x;
+                t.y = y;
+                t.phase = Math.random() * Math.PI * 2;
+                return;
+            }
+        }
+    }
+
+    function spawnDrone(x, y) {
+        for (let i = 0; i < DRONE_POOL_SIZE; i++) {
+            const d = drones[i];
+            if (!d.active) {
+                d.active = true;
+                d.x = x;
+                d.y = y;
+                d.baseY = y;
+                d.phase = Math.random() * Math.PI * 2;
+                d.speed = 1.6 + Math.random() * 1.4;
+                return;
+            }
+        }
+    }
+
+    function resetWorld() {
+        score = 0;
+        combo = 1;
+        comboTimer = 0;
+        screenShake = 0;
+        scoreEl.textContent = '0';
+        comboBadge.style.display = 'none';
+
+        player.x = 140;
+        player.y = viewH * 0.34;
+        player.vx = 430;
+        player.vy = -120;
+        player.swinging = false;
+        player.zipCooldown = 0;
+        player.angle = 0;
+        for (let i = 0; i < player.trail.length; i++) {
+            player.trail[i].x = player.x;
+            player.trail[i].y = player.y;
+        }
+        startX = player.x;
+        cam.x = player.x - viewW * 0.25;
+        cam.y = 0;
+
+        for (let i = 0; i < TOKEN_POOL_SIZE; i++) tokens[i].active = false;
+        for (let i = 0; i < DRONE_POOL_SIZE; i++) drones[i].active = false;
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) particles[i].active = false;
+
+        nextBuildingX = -80;
+        for (let i = 0; i < BUILDING_POOL_SIZE; i++) {
+            spawnBuilding(buildings[i], nextBuildingX);
+        }
+    }
+
+    // ==================== ПОИСК ЯКОРЯ И МЕХАНИКА ПАУТИНЫ ====================
+    function findBestAnchor() {
+        let best = null;
+        let bestScore = Infinity;
+
+        for (let i = 0; i < BUILDING_POOL_SIZE; i++) {
+            const b = buildings[i];
+            if (!b.active) continue;
+            // Ищем точку впереди игрока
+            const dx = b.anchorX - player.x;
+            const dy = b.anchorY - player.y;
+            if (dx > 30 && dx < Math.max(460, viewW * 0.65) && dy < 140) {
+                const dist = Math.hypot(dx, dy);
+                if (dist > 70 && dist < bestScore) {
+                    bestScore = dist;
+                    best = b;
+                }
+            }
+        }
+        return best;
+    }
+
+    function shootWeb() {
+        if (gameState !== STATE_PLAY) return;
+        const anchor = findBestAnchor();
+        if (anchor) {
+            player.swinging = true;
+            player.anchorX = anchor.anchorX;
+            player.anchorY = anchor.anchorY;
+            const dist = Math.hypot(player.x - anchor.anchorX, player.y - anchor.anchorY);
+            player.ropeLen = Math.max(95, Math.min(dist * 0.94, 340));
+            playSound('thwip');
+            burstParticles(anchor.anchorX, anchor.anchorY, 5, '#e2e8f0', 140);
+        } else {
+            // Запасной якорь вверху, если между зданиями большой пролёт
+            player.swinging = true;
+            player.anchorX = player.x + 210;
+            player.anchorY = Math.max(40, player.y - 210);
+            player.ropeLen = 220;
+            playSound('thwip');
+        }
+        bottomHint.classList.add('fade');
+    }
+
+    function releaseWeb() {
+        if (player.swinging) {
+            player.swinging = false;
+            // Небольшой импульс вверх/вперёд при отпускании на восходящей дуге
+            if (player.vy < 120) {
+                player.vx = Math.min(MAX_SPEED, player.vx * 1.07 + 26);
+                player.vy -= 95;
+            }
+        }
+    }
+
+    function webZip() {
+        if (gameState !== STATE_PLAY || player.zipCooldown > 0) return;
+        player.swinging = false;
+        player.vy = Math.min(player.vy, -120) - 390;
+        player.vx = Math.min(MAX_SPEED, player.vx + 135);
+        player.zipCooldown = 0.65;
+        playSound('zip');
+        burstParticles(player.x, player.y, 12, '#38bdf8', 240);
+        screenShake = 4;
+    }
+
+    // ==================== УПРАВЛЕНИЕ ====================
+    let isHolding = false;
+    let lastTapTime = 0;
+
+    function handlePress(e) {
+        if (e.target.closest('button') || e.target.closest('.overlay:not(.hidden)')) return;
+        initAudio();
+        if (gameState === STATE_PLAY && !isHolding) {
+            const now = performance.now();
+            if (e.type === 'touchstart' && now - lastTapTime < 260) {
+                webZip();
+            }
+            lastTapTime = now;
+            isHolding = true;
+            shootWeb();
+        }
+    }
+
+    function handleRelease() {
+        isHolding = false;
+        releaseWeb();
+    }
+
+    window.addEventListener('mousedown', handlePress);
+    window.addEventListener('mouseup', handleRelease);
+    window.addEventListener('touchstart', handlePress, { passive: true });
+    window.addEventListener('touchend', handleRelease, { passive: true });
+    window.addEventListener('touchcancel', handleRelease, { passive: true });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            e.preventDefault();
+        }
+        initAudio();
+        if (gameState === STATE_MENU && (e.code === 'Space' || e.code === 'Enter')) {
+            startGame();
+            return;
+        }
+        if (gameState === STATE_OVER && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR')) {
+            startGame();
+            return;
+        }
+        if (gameState === STATE_PLAY) {
+            if (e.code === 'Space' && !e.repeat) {
+                isHolding = true;
+                shootWeb();
+            } else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+                webZip();
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+            isHolding = false;
+            releaseWeb();
+        }
+    });
+
+    startBtn.addEventListener('click', () => { initAudio(); startGame(); });
+    restartBtn.addEventListener('click', () => { initAudio(); startGame(); });
+
+    function startGame() {
+        resetWorld();
+        gameState = STATE_PLAY;
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+        bottomHint.classList.remove('fade');
+    }
+
+    function triggerGameOver(reason) {
+        if (gameState === STATE_OVER) return;
+        gameState = STATE_OVER;
+        player.swinging = false;
+        isHolding = false;
+        playSound('fail');
+        screenShake = 10;
+
+        const finalVal = Math.floor(score);
+        if (finalVal > bestScore) {
+            bestScore = finalVal;
+            localStorage.setItem('spider_swing_best', String(bestScore));
+            bestEl.textContent = bestScore;
+        }
+
+        finalScoreEl.textContent = finalVal;
+        finalBestEl.textContent = bestScore;
+        deathReasonEl.textContent = reason;
+        gameOverOverlay.classList.remove('hidden');
+    }
+
+    function addComboBonus(points) {
+        score += points * combo;
+        combo = Math.min(10, combo + 1);
+        comboTimer = 3.2;
+        comboBadge.style.display = 'flex';
+        comboValEl.textContent = `x${combo}`;
+    }
+
+    // ==================== ОБНОВЛЕНИЕ ЛОГИКИ (ФИЗИКА) ====================
+    function update(dt) {
+        if (screenShake > 0) {
+            screenShake = Math.max(0, screenShake - dt * 28);
+        }
+
+        if (gameState === STATE_MENU) {
+            // Живой фон в меню
+            cam.x += 120 * dt;
+            recycleBuildings();
+            return;
+        }
+
+        if (gameState !== STATE_PLAY) {
+            updateParticles(dt);
+            return;
+        }
+
+        if (player.zipCooldown > 0) player.zipCooldown -= dt;
+        if (comboTimer > 0) {
+            comboTimer -= dt;
+            if (comboTimer <= 0) {
+                combo = 1;
+                comboBadge.style.display = 'none';
+            }
+        }
+
+        // Физика игрока
+        if (player.swinging) {
+            player.vy += SWING_GRAVITY * dt;
+            player.x += player.vx * dt;
+            player.y += player.vy * dt;
+
+            // Ограничение длины паутины (маятник)
+            const dx = player.x - player.anchorX;
+            const dy = player.y - player.anchorY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > player.ropeLen && dist > 0.001) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                // Возвращаем на окружность
+                player.x = player.anchorX + nx * player.ropeLen;
+                player.y = player.anchorY + ny * player.ropeLen;
+
+                // Убираем радиальную составляющую скорости (оставляем тангенциальную)
+                const dot = player.vx * nx + player.vy * ny;
+                if (dot > 0) {
+                    player.vx -= dot * nx;
+                    player.vy -= dot * ny;
+                }
+                // Лёгкая подкачка вперёд для динамики
+                player.vx += 48 * dt;
+            }
+            // Авто-отцеп, если сильно пролетели вперёд за якорь
+            if (player.x > player.anchorX + player.ropeLen * 0.88 && player.vy < 0) {
+                releaseWeb();
+            }
+        } else {
+            player.vy += GRAVITY * dt;
+            player.vx *= AIR_DRAG;
+            player.x += player.vx * dt;
+            player.y += player.vy * dt;
+        }
+
+        // Поддерживаем минимальную вперёд-скорость
+        if (player.vx < BASE_MIN_SPEED) player.vx += 180 * dt;
+        if (player.vx > MAX_SPEED) player.vx = MAX_SPEED;
+
+        // Наклон тела по вектору скорости
+        const targetAngle = Math.atan2(player.vy, player.vx) * 0.55;
+        player.angle += (targetAngle - player.angle) * Math.min(1, dt * 10);
+
+        // Обновление хвоста (ленты)
+        for (let i = player.trail.length - 1; i > 0; i--) {
+            player.trail[i].x = player.trail[i - 1].x;
+            player.trail[i].y = player.trail[i - 1].y;
+        }
+        player.trail[0].x = player.x;
+        player.trail[0].y = player.y;
+
+        // Плавная камера
+        const speedLead = Math.min(160, (player.vx - 300) * 0.2);
+        const targetCamX = player.x - viewW * 0.24 + speedLead * 0.25;
+        cam.x += (targetCamX - cam.x) * Math.min(1, dt * 9);
+
+        // Подсчёт очков за дистанцию
+        const distScore = Math.max(0, (player.x - startX) / 28);
+        if (distScore > score) {
+            score = Math.max(score, distScore);
+        }
+        scoreEl.textContent = Math.floor(score);
+
+        // Ограничение потолка
+        if (player.y < 16) {
+            player.y = 16;
+            if (player.vy < 0) player.vy *= -0.25;
+        }
+
+        // Падение вниз
+        if (player.y > viewH + 70) {
+            triggerGameOver('Вы упали между небоскрёбами');
+            return;
+        }
+
+        // Рециклинг зданий
+        recycleBuildings();
+
+        // Коллизии с жетонами
+        for (let i = 0; i < TOKEN_POOL_SIZE; i++) {
+            const t = tokens[i];
+            if (!t.active) continue;
+            if (t.x < cam.x - 80) {
+                t.active = false;
+                continue;
+            }
+            t.phase += dt * 4;
+            const dx = player.x - t.x;
+            const dy = player.y - (t.y + Math.sin(t.phase) * 6);
+            if (dx * dx + dy * dy < 32 * 32) {
+                t.active = false;
+                addComboBonus(25);
+                playSound('coin');
+                burstParticles(t.x, t.y, 8, '#fbbf24', 180);
+            }
+        }
+
+        // Коллизии с дронами
+        const totalSpeed = Math.hypot(player.vx, player.vy);
+        for (let i = 0; i < DRONE_POOL_SIZE; i++) {
+            const d = drones[i];
+            if (!d.active) continue;
+            if (d.x < cam.x - 80) {
+                d.active = false;
+                continue;
+            }
+            d.phase += dt * d.speed;
+            d.y = d.baseY + Math.sin(d.phase) * 24;
+
+            const dx = player.x - d.x;
+            const dy = player.y - d.y;
+            const hitR = player.radius + d.r;
+            if (dx * dx + dy * dy < hitR * hitR) {
+                if (totalSpeed >= SMASH_SPEED || player.swinging) {
+                    // Разбиваем дрона на высокой скорости!
+                    d.active = false;
+                    addComboBonus(60);
+                    playSound('smash');
+                    burstParticles(d.x, d.y, 16, '#fb7185', 290);
+                    burstParticles(d.x, d.y, 8, '#fbbf24', 220);
+                    screenShake = 7;
+                    player.vx = Math.min(MAX_SPEED, player.vx + 45);
+                } else {
+                    triggerGameOver('Столкновение с патрульным дроном');
+                    return;
+                }
+            }
+        }
+
+        updateParticles(dt);
+    }
+
+    function recycleBuildings() {
+        for (let i = 0; i < BUILDING_POOL_SIZE; i++) {
+            const b = buildings[i];
+            if (!b.active || b.x + b.w < cam.x - 240) {
+                spawnBuilding(b, Math.max(nextBuildingX, cam.x + viewW + 120));
+            }
+        }
+    }
+
+    function updateParticles(dt) {
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+            const p = particles[i];
+            if (!p.active) continue;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) p.active = false;
+        }
+    }
+
+    // ==================== ОТРИСОВКА (60 FPS, БЕЗ ТЯЖЁЛЫХ ФИЛЬТРОВ) ====================
+    function render() {
+        // Небо
+        ctx.fillStyle = skyGradient;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Луна / закатное солнце
+        const sunX = viewW * 0.78;
+        const sunY = viewH * 0.24;
+        ctx.fillStyle = 'rgba(255, 224, 178, 0.14)';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 86, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 237, 213, 0.85)';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 44, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Дальний параллакс-силуэт
+        const bgOffset = cam.x * 0.18;
+        for (let i = 0; i < BG_POOL_SIZE; i++) {
+            const bg = bgBuildings[i];
+            let sx = (bg.x - bgOffset) % (BG_POOL_SIZE * 140);
+            if (sx < -180) sx += BG_POOL_SIZE * 140;
+            if (sx > viewW + 60) continue;
+            ctx.fillStyle = bg.color;
+            ctx.fillRect(sx, viewH - bg.h, bg.w, bg.h);
+        }
+
+        // Тряска камеры
+        ctx.save();
+        if (screenShake > 0) {
+            const sx = (Math.random() - 0.5) * screenShake;
+            const sy = (Math.random() - 0.5) * screenShake;
+            ctx.translate(sx, sy);
+        }
+
+        // Передние здания
+        for (let i = 0; i < BUILDING_POOL_SIZE; i++) {
+            const b = buildings[i];
+            if (!b.active) continue;
+            const sx = b.x - cam.x;
+            if (sx > viewW + 60 || sx + b.w < -60) continue;
+
+            // Корпус здания
+            ctx.fillStyle = b.color;
+            ctx.fillRect(sx, b.y, b.w, b.h);
+
+            // Тонкая неоновая кромка крыши
+            ctx.fillStyle = 'rgba(248, 113, 113, 0.35)';
+            ctx.fillRect(sx, b.y, b.w, 3);
+
+            // Антенна
+            if (b.hasAntenna) {
+                const ax = sx + (b.anchorX - b.x);
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(ax - 1.5, b.y - b.antennaH, 3, b.antennaH);
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(ax, b.y - b.antennaH, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Простые окна (быстрая сетка)
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+            const startWX = sx + 16;
+            const startWY = b.y + 20;
+            for (let r = 0; r < b.winRows; r++) {
+                const wy = startWY + r * 30;
+                if (wy > viewH) break;
+                for (let c = 0; c < b.winCols; c++) {
+                    // Детерминированный пропуск окон без Math.random()
+                    if ((r * 7 + c * 13 + i * 3) % 5 === 0) continue;
+                    ctx.fillRect(startWX + c * 26, wy, 12, 16);
+                }
+            }
+        }
+
+        // Жетоны (паучьи монеты)
+        for (let i = 0; i < TOKEN_POOL_SIZE; i++) {
+            const t = tokens[i];
+            if (!t.active) continue;
+            const sx = t.x - cam.x;
+            if (sx < -30 || sx > viewW + 30) continue;
+            const sy = t.y + Math.sin(t.phase) * 6;
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#78350f';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Дроны-препятствия
+        for (let i = 0; i < DRONE_POOL_SIZE; i++) {
+            const d = drones[i];
+            if (!d.active) continue;
+            const sx = d.x - cam.x;
+            if (sx < -40 || sx > viewW + 40) continue;
+
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(sx, d.y, d.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            // Красный глаз дрона
+            ctx.fillStyle = '#ff2e63';
+            ctx.beginPath();
+            ctx.arc(sx - 4, d.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Линия паутины
+        if (player.swinging && gameState === STATE_PLAY) {
+            const px = player.x - cam.x;
+            const ax = player.anchorX - cam.x;
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(px, player.y);
+            ctx.lineTo(ax, player.anchorY);
+            ctx.stroke();
+
+            // Точка крепления
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.arc(ax, player.anchorY, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Отрисовка игрока (только во время игры/поражения)
+        if (gameState !== STATE_MENU) {
+            // След скорости
+            for (let i = 1; i < player.trail.length; i++) {
+                const tr = player.trail[i];
+                const alpha = (1 - i / player.trail.length) * 0.28;
+                ctx.fillStyle = `rgba(239, 68, 68, ${alpha})`;
+                const r = player.radius * (1 - i / player.trail.length) * 0.85;
+                ctx.beginPath();
+                ctx.arc(tr.x - cam.x, tr.y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const px = player.x - cam.x;
+            ctx.save();
+            ctx.translate(px, player.y);
+            ctx.rotate(player.angle);
+
+            // Плащ / синее тело
+            ctx.fillStyle = '#1d4ed8';
+            ctx.beginPath();
+            ctx.ellipse(-6, 4, 10, 7, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Красная голова-маска
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.arc(4, -2, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#450a0a';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            // Белый глаз Человека-паука
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(4, -6);
+            ctx.quadraticCurveTo(14, -9, 15, -1);
+            ctx.quadraticCurveTo(8, 2, 4, -6);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // Частицы
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+            const p = particles[i];
+            if (!p.active) continue;
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - cam.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+
+        // Линии скорости при быстром полёте
+        if (gameState === STATE_PLAY && player.vx > 620) {
+            const intensity = Math.min(1, (player.vx - 620) / 480);
+            ctx.strokeStyle = `rgba(255, 255, 255, ${intensity * 0.22})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const ly = ((i * 173 + performance.now() * 0.1) % viewH);
+                const lx = viewW - ((performance.now() * 1.9 + i * 310) % (viewW + 200));
+                ctx.moveTo(lx, ly);
+                ctx.lineTo(lx + 90 + intensity * 80, ly);
+            }
+            ctx.stroke();
+        }
+    }
+
+    // ==================== ГЛАВНЫЙ ЦИКЛ (DELTA-TIME CLAMPING) ====================
+    let lastTime = performance.now();
+
+    function loop(now) {
+        const rawDt = (now - lastTime) / 1000;
+        lastTime = now;
+        const dt = Math.min(rawDt, 0.05); // Защита от скачков при сворачивании вкладки
+
+        // Счётчик FPS
+        fpsFrames++;
+        fpsTimer += rawDt;
+        if (fpsTimer >= 0.5) {
+            currentFps = Math.round(fpsFrames / fpsTimer);
+            fpsFrames = 0;
+            fpsTimer = 0;
+            if (showFps) {
+                fpsBtn.textContent = `${currentFps} FPS`;
+                fpsBtn.style.color = currentFps >= 50 ? '#4ade80' : '#fbbf24';
+            }
+        }
+
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+    }
+
+    resetWorld();
+    requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
